@@ -68,6 +68,7 @@ fun MaintenanceScreen(repository: GarageRepository) {
                         value = odometerText,
                         onValueChange = { value -> odometerText = value.filter { it.isDigit() } },
                         label = { Text("Kilómetros") },
+                        suffix = {Text("km")},
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),

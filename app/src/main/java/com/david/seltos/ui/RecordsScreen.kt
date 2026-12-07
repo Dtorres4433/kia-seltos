@@ -208,6 +208,7 @@ private fun AddRecordDialog(
                     value = km,
                     onValueChange = { km = it.filter { char -> char.isDigit() } },
                     label = { Text("Kilómetro") },
+                    suffix = {Text("km")},
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
@@ -216,6 +217,7 @@ private fun AddRecordDialog(
                 OutlinedTextField(
                     value = cost,
                     onValueChange = { cost = it },
+                    prefix = {Text("$")},
                     label = { Text("Costo (opcional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
