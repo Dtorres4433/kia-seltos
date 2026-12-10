@@ -1,7 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -15,10 +21,17 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        val apiKey = localProperties.getProperty("nvidia.api.key", "")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "NVIDIA_API_KEY", "\"$apiKey\"")
+        buildConfigField("String", "NVIDIA_MODEL", "\"nvidia/nemotron-3.5-super-vl-120b-a12b\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     buildTypes {

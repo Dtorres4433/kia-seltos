@@ -11,12 +11,18 @@ data class ServiceRecord(
     val id: String,
     val date: String,
     val km: Int,
-    val typeId: String,
+    val typeIds: List<String> = emptyList(),
     val cost: Double,
     val notes: String,
-)
+    @Deprecated("Solo para leer registros guardados antes de la selección múltiple.")
+    val typeId: String = "",
+) {
+    val types: List<String>
+        @Suppress("DEPRECATION")
+        get() = typeIds.ifEmpty { listOfNotNull(typeId.takeIf { it.isNotBlank() }) }
+}
 
-/** Guarda el odómetro y el historial de servicios en SharedPreferences. Todo funciona sin internet. */
+/** Guarda el odómetro y el historial de servicios en SharedPreferences.  funciona sin internet. */
 class GarageRepository(context: Context) {
 
     private val prefs = context.applicationContext
@@ -34,9 +40,31 @@ class GarageRepository(context: Context) {
             .getOrDefault(emptyList())
     }
 
-    fun addRecord(date: String, km: Int, typeId: String, cost: Double, notes: String) {
-        val record = ServiceRecord(UUID.randomUUID().toString(), date, km, typeId, cost, notes)
+    fun addRecord(date: String, km: Int, typeIds: List<String>, cost: Double, notes: String) {
+        val record = ServiceRecord(
+            id = UUID.randomUUID().toString(),
+            date = date,
+            km = km,
+            typeIds = typeIds,
+            cost = cost,
+            notes = notes,
+        )
         saveRecords(loadRecords() + record)
+    }
+
+    fun updateRecord(
+        id: String,
+        date: String,
+        km: Int,
+        typeIds: List<String>,
+        cost: Double,
+        notes: String,
+    ) {
+        saveRecords(loadRecords().map { record ->
+            if (record.id == id)
+                record.copy(date = date, km = km, typeIds = typeIds, cost = cost, notes = notes)
+            else record
+        })
     }
 
     fun deleteRecord(id: String) {

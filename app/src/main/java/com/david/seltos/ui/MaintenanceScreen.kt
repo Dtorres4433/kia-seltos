@@ -1,6 +1,7 @@
 package com.david.seltos.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,18 +11,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,63 +44,95 @@ import java.util.Locale
 
 private val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("es-419"))
 
+private enum class MaintenanceSection { CALENDARIO, HISTORIAL }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaintenanceScreen(repository: GarageRepository) {
-    val records = remember {
-        mutableStateListOf<ServiceRecord>().apply { addAll(repository.loadRecords()) }
-    }
+    var section by rememberSaveable { mutableStateOf(MaintenanceSection.CALENDARIO) }
+    var records by remember { mutableStateOf(repository.loadRecords()) }
     var odometerText by rememberSaveable { mutableStateOf(repository.odometerKm.toString()) }
     var savedKm by rememberSaveable { mutableStateOf(repository.odometerKm) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(Modifier.padding(14.dp)) {
-                Text("Tu kilómetro actual", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Se usa para calcular cuándo toca cada servicio.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = odometerText,
-                        onValueChange = { value -> odometerText = value.filter { it.isDigit() } },
-                        label = { Text("Kilómetros") },
-                        suffix = {Text("km")},
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Button(onClick = {
-                        val km = odometerText.toIntOrNull() ?: 0
-                        savedKm = km
-                        repository.odometerKm = km
-                    }) {
-                        Text("Guardar")
+            FilterChip(
+                selected = section == MaintenanceSection.CALENDARIO,
+                onClick = { section = MaintenanceSection.CALENDARIO },
+                label = { Text("Calendario") },
+            )
+            FilterChip(
+                selected = section == MaintenanceSection.HISTORIAL,
+                onClick = { section = MaintenanceSection.HISTORIAL },
+                label = { Text("Historial") },
+            )
+        }
+
+        Box(Modifier.weight(1f)) {
+            when (section) {
+                MaintenanceSection.CALENDARIO -> {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Tu kilómetro actual", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Se usa para calcular cuándo toca cada servicio.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = odometerText,
+                                        onValueChange = { value -> odometerText = value.filter { it.isDigit() } },
+                                        label = { Text("Kilómetros") },
+                                        suffix = { Text("km") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Button(onClick = {
+                                        val km = odometerText.toIntOrNull() ?: 0
+                                        savedKm = km
+                                        repository.odometerKm = km
+                                    }) {
+                                        Text("Guardar")
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Text("Próximos mantenimientos", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(maintenanceTasks, key = { it.id }) { task ->
+                                MaintenanceTaskCard(task, savedKm, records)
+                            }
+                        }
+
+                        Disclaimer()
                     }
                 }
+
+                MaintenanceSection.HISTORIAL -> RecordsScreen(
+                    repository = repository,
+                    records = records,
+                    onRecordsChanged = { records = repository.loadRecords() },
+                )
             }
         }
-
-        Spacer(Modifier.height(12.dp))
-        Text("Próximos mantenimientos", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(maintenanceTasks, key = { it.id }) { task ->
-                MaintenanceTaskCard(task, savedKm, records)
-            }
-        }
-
-        Disclaimer()
     }
 }
 
@@ -109,7 +143,7 @@ private fun MaintenanceTaskCard(
     records: List<ServiceRecord>,
 ) {
     val lastService = records
-        .filter { it.typeId == task.id }
+        .filter { task.id in it.types }
         .maxByOrNull { it.km }
 
     val baseKm = lastService?.km ?: 0

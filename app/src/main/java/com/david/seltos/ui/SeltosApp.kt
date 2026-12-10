@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,23 +27,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.david.seltos.data.GarageRepository
 
 enum class Tab(val title: String) {
-    TESTIGOS("Testigos"),
+    INICIO("Inicio"),
+    MANUAL("Manual"),
     MANTENIMIENTO("Mantenimiento"),
-    REGISTROS("Registros"),
-    GUIAS("Guías"),
+    PREGUNTALE("Pregúntale"),
 }
 
 private fun iconFor(tab: Tab): ImageVector = when (tab) {
-    Tab.TESTIGOS -> Icons.Filled.Warning
+    Tab.INICIO -> Icons.Filled.Home
+    Tab.MANUAL -> Icons.Filled.Info
     Tab.MANTENIMIENTO -> Icons.Filled.Build
-    Tab.REGISTROS -> Icons.Filled.DateRange
-    Tab.GUIAS -> Icons.AutoMirrored.Filled.List
+    Tab.PREGUNTALE -> Icons.AutoMirrored.Filled.Send
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SeltosApp(repository: GarageRepository) {
-    var tab by rememberSaveable { mutableStateOf(Tab.TESTIGOS) }
+    var tab by rememberSaveable { mutableStateOf(Tab.INICIO) }
 
     Scaffold(
         topBar = {
@@ -70,10 +70,10 @@ fun SeltosApp(repository: GarageRepository) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TESTIGOS -> WarningLightsScreen()
+                Tab.INICIO -> HomeScreen(repository, onNavigate = { tab = it })
+                Tab.MANUAL -> ManualScreen()
                 Tab.MANTENIMIENTO -> MaintenanceScreen(repository)
-                Tab.REGISTROS -> RecordsScreen(repository)
-                Tab.GUIAS -> GuidesScreen()
+                Tab.PREGUNTALE -> AssistantScreen(repository)
             }
         }
     }
