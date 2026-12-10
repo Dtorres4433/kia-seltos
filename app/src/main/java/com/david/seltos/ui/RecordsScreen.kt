@@ -1,6 +1,9 @@
 package com.david.seltos.ui
 
 import android.R
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,31 +45,44 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.core.content.FileProvider
+import com.david.seltos.data.ChatClient
 import com.david.seltos.data.GarageRepository
 import com.david.seltos.data.ServiceRecord
 import com.david.seltos.data.maintenanceTasks
 import com.david.seltos.data.taskLabel
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("es-419"))
 
@@ -296,6 +312,56 @@ private fun AddRecordDialog(
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val chatClient = remember { ChatClient() }
+    val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    DisposableEffect(recognizer) {
+        onDispose { recognizer.close() }
+    }
+    var pendingPhotoFile by remember { mutableStateOf<File?>(null) }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var transcribiendo by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = photoUri
+        if (uri != null) {
+            if (success) {
+                transcribiendo = true
+                photoError = null
+                scope.launch {
+                    val resultado = withContext(Dispatchers.IO) {
+                        try {
+                            val image = InputImage.fromFilePath(context, uri)
+                            val textoOcr = Tasks.await(recognizer.process(image)).text
+                            if (textoOcr.isBlank()) {
+                                Result.failure<String>(IllegalStateException("No se detectó texto en la foto."))
+                            } else {
+                                chatClient.filtrarTrabajos(textoOcr)
+                            }
+                        } catch (e: Exception) {
+                            Result.failure<String>(e)
+                        }
+                    }
+                    resultado.onSuccess { texto ->
+                        notes = if (notes.isBlank()) texto else "$notes\n$texto"
+                    }.onFailure { e ->
+                        photoError = e.message ?: "No se pudo transcribir la foto."
+                    }
+                    transcribiendo = false
+                    pendingPhotoFile?.delete()
+                    pendingPhotoFile = null
+                    photoUri = null
+                }
+            } else {
+                pendingPhotoFile?.delete()
+                pendingPhotoFile = null
+                photoUri = null
+            }
+        }
+    }
+
     LaunchedEffect(datePickerState.selectedDateMillis) {
         datePickerState.selectedDateMillis?.let { millis ->
             date = Instant.ofEpochMilli(millis)
@@ -401,6 +467,32 @@ private fun AddRecordDialog(
                     label = { Text("Notas (opcional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = {
+                        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+                        val file = File(dir, "servicio_${System.currentTimeMillis()}.jpg")
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file,
+                        )
+                        pendingPhotoFile = file
+                        photoUri = uri
+                        takePicture.launch(uri)
+                    },
+                    enabled = !transcribiendo,
+                ) {
+                    Text(if (transcribiendo) "Transcribiendo…" else "Tomar foto")
+                }
+                photoError?.let { mensaje ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        mensaje,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
 
                 error?.let { message ->
                     Spacer(Modifier.height(8.dp))

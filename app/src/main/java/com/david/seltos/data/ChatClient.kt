@@ -118,4 +118,15 @@ class ChatClient {
             connection.disconnect()
         }
     }
+
+    suspend fun filtrarTrabajos(textoOcr: String): Result<String> {
+        val system = """
+            |Extrae de un texto obtenido por OCR únicamente las líneas que describan
+            |trabajos de mantenimiento a realizar en un vehículo. Ignora totales,
+            |fechas, datos del cliente, direcciones, números de factura y cualquier
+            |otra sección. Devuelve solo esas líneas, en texto plano, sin explicaciones
+            |ni markdown. Si no encuentras ningún trabajo, devuelve un texto vacío.
+        """.trimMargin()
+        return ask(listOf(ChatMessageDto("system", system), ChatMessageDto("user", textoOcr)))
+    }
 }
