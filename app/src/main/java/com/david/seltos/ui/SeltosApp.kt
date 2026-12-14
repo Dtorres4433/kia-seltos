@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import com.david.seltos.data.GarageRepository
 
 enum class Tab(val title: String) {
@@ -62,7 +63,14 @@ fun SeltosApp(repository: GarageRepository) {
                         selected = tab == item,
                         onClick = { tab = item },
                         icon = { Icon(iconFor(item), contentDescription = null) },
-                        label = { Text(item.title) },
+                        label = {
+                            Text(
+                                item.title,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
                 }
             }
