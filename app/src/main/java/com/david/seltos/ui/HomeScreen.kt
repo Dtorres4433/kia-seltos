@@ -1,130 +1,123 @@
 package com.david.seltos.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.david.seltos.data.GarageRepository
-import com.david.seltos.data.MaintenanceTask
-import com.david.seltos.data.maintenanceTasks
-import com.david.seltos.ui.theme.AmberStrong
-import com.david.seltos.ui.theme.SignalGreen
-import com.david.seltos.ui.theme.SignalRed
-
-private data class UpcomingService(
-    val task: MaintenanceTask,
-    val kmUntilDue: Int,
-    val status: String,
-    val statusColor: Color,
-)
+import com.david.seltos.data.ServiceState
+import com.david.seltos.data.ServiceStatus
+import com.david.seltos.data.formatKm
+import com.david.seltos.data.servicesByUrgency
 
 @Composable
-fun HomeScreen(repository: GarageRepository, onNavigate: (Tab) -> Unit) {
+fun HomeScreen(repository: GarageRepository, onOpenCalendar: (taskId: String?) -> Unit) {
     val odometer = repository.odometerKm
-    val records = remember { repository.loadRecords() }
+    val history = remember { repository.readRecords() }
 
-    val upcoming = remember(odometer, records) {
-        maintenanceTasks.map { task ->
-            val baseKm = records.filter { task.id in it.types }.maxByOrNull { it.km }?.km ?: 0
-            val usedKm = (odometer - baseKm).coerceAtLeast(0)
-            val kmUntilDue = task.intervalKm - usedKm
-            val status = when {
-                kmUntilDue < 0 -> "Vencido"
-                kmUntilDue <= task.intervalKm * 0.2f -> "Próximo"
-                else -> "Al día"
-            }
-            val statusColor = when (status) {
-                "Vencido" -> SignalRed
-                "Próximo" -> AmberStrong
-                else -> SignalGreen
-            }
-            UpcomingService(task, kmUntilDue, status, statusColor)
-        }.sortedBy { it.kmUntilDue }
+    val today = rememberToday()
+    val upcoming = remember(odometer, history, today) {
+        servicesByUrgency(odometer, history.getOrNull().orEmpty(), today)
     }
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(vertical = 8.dp),
     ) {
-        Text("Resumen de tu Seltos", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(12.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Odómetro", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (odometer == 0) "Sin registrar" else "$odometer km",
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Se usa para calcular tus próximos servicios.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = { onNavigate(Tab.MANTENIMIENTO) }) {
-                    Text("Actualizar kilómetros")
-                }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                "Odómetro",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (odometer == 0) "Sin registrar" else formatKm(odometer),
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            Text(
+                "Se usa para calcular tus próximos servicios.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = { onOpenCalendar(null) }) {
+                Text("Actualizar kilómetros")
             }
+
+            Spacer(Modifier.height(24.dp))
+            Text("Próximos mantenimientos", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text("Próximos mantenimientos", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-
-        upcoming.take(5).forEach { item ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.task.title, style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (item.kmUntilDue < 0)
-                                "Vencido hace ${-item.kmUntilDue} km"
-                            else "Faltan ${item.kmUntilDue} km",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        item.status,
-                        color = item.statusColor,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
+        if (history.isFailure) {
+            Text(
+                DAMAGED_HISTORY,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        } else if (odometer == 0 && history.getOrNull().isNullOrEmpty()) {
+            Text(
+                ODOMETER_PROMPT,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        } else upcoming.take(5).forEachIndexed { index, item ->
+            val open = { onOpenCalendar(item.task.id) }
+            // Solo destaca algo que de verdad toca: sin urgencias, la lista queda en calma.
+            if (index == 0 && item.state in urgentStates) UrgentService(item, open) else ServiceRow(item, open)
         }
-        TextButton(onClick = { onNavigate(Tab.MANTENIMIENTO) }) {
+        TextButton(onClick = { onOpenCalendar(null) }, modifier = Modifier.padding(horizontal = 4.dp)) {
             Text("Ver todos los mantenimientos")
         }
 
-        Disclaimer()
+        Disclaimer(Modifier.padding(horizontal = 16.dp))
     }
+}
+
+private val urgentStates = setOf(ServiceState.VENCIDO, ServiceState.PROXIMO)
+
+@Composable
+private fun UrgentService(item: ServiceStatus, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(item.state.label, style = MaterialTheme.typography.labelLarge)
+            Text(item.task.title, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(4.dp))
+            Text(item.summary, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun ServiceRow(item: ServiceStatus, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        headlineContent = { Text(item.task.title) },
+        supportingContent = { Text(item.summary) },
+        trailingContent = {
+            Text(item.state.label, color = item.state.color(), style = MaterialTheme.typography.labelMedium)
+        },
+    )
 }

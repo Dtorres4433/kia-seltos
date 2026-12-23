@@ -20,9 +20,12 @@ data class ServiceRecord(
     val types: List<String>
         @Suppress("DEPRECATION")
         get() = typeIds.ifEmpty { listOfNotNull(typeId.takeIf { it.isNotBlank() }) }
+
+    val displayDate: String
+        get() = parseDate(date)?.let(::formatDate) ?: date
 }
 
-/** Guarda el odómetro y el historial de servicios en SharedPreferences.  funciona sin internet. */
+/** Guarda el odómetro y el historial de servicios en SharedPreferences. Funciona sin internet. */
 class GarageRepository(context: Context) {
 
     private val prefs = context.applicationContext
@@ -34,10 +37,20 @@ class GarageRepository(context: Context) {
         get() = prefs.getInt(KEY_ODOMETER, 0)
         set(value) = prefs.edit().putInt(KEY_ODOMETER, value).apply()
 
-    fun loadRecords(): List<ServiceRecord> {
-        val raw = prefs.getString(KEY_RECORDS, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<ServiceRecord>>(raw) }
-            .getOrDefault(emptyList())
+    /** Falla si el historial guardado no se puede leer, para no confundirlo con uno vacío. */
+    fun readRecords(): Result<List<ServiceRecord>> = runCatching {
+        prefs.getString(KEY_RECORDS, null)
+            ?.let { json.decodeFromString<List<ServiceRecord>>(it) }
+            .orEmpty()
+    }
+
+    /** Aparta los datos ilegibles en otra clave, sin borrarlos, y deja el historial vacío. */
+    fun startNewHistory() {
+        val raw = prefs.getString(KEY_RECORDS, null)
+        prefs.edit()
+            .putString("${KEY_RECORDS}_ilegible_${System.currentTimeMillis()}", raw)
+            .remove(KEY_RECORDS)
+            .apply()
     }
 
     fun addRecord(date: String, km: Int, typeIds: List<String>, cost: Double, notes: String) {
@@ -49,7 +62,8 @@ class GarageRepository(context: Context) {
             cost = cost,
             notes = notes,
         )
-        saveRecords(loadRecords() + record)
+        saveRecords(readRecords().getOrThrow() + record)
+        raiseOdometer(km)
     }
 
     fun updateRecord(
@@ -60,15 +74,20 @@ class GarageRepository(context: Context) {
         cost: Double,
         notes: String,
     ) {
-        saveRecords(loadRecords().map { record ->
+        saveRecords(readRecords().getOrThrow().map { record ->
             if (record.id == id)
                 record.copy(date = date, km = km, typeIds = typeIds, cost = cost, notes = notes)
             else record
         })
+        raiseOdometer(km)
     }
 
     fun deleteRecord(id: String) {
-        saveRecords(loadRecords().filterNot { it.id == id })
+        saveRecords(readRecords().getOrThrow().filterNot { it.id == id })
+    }
+
+    private fun raiseOdometer(km: Int) {
+        if (km > odometerKm) odometerKm = km
     }
 
     private fun saveRecords(records: List<ServiceRecord>) {
