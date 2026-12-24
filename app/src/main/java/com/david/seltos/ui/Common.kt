@@ -89,7 +89,7 @@ fun Modifier.expandedState(expanded: Boolean): Modifier =
 @Composable
 fun ServiceState.color(): Color = when (this) {
     ServiceState.VENCIDO -> MaterialTheme.colorScheme.error
-    ServiceState.PROXIMO -> LocalStatusColors.current.caution
+    ServiceState.POR_CONFIRMAR, ServiceState.PROXIMO -> LocalStatusColors.current.caution
     ServiceState.AL_DIA -> LocalStatusColors.current.ok
     ServiceState.SIN_REGISTRO -> MaterialTheme.colorScheme.onSurfaceVariant
 }

@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ fun MaintenanceScreen(
     val services = remember(savedKm, history, today) { servicesByUrgency(savedKm, records, today) }
 
     var lowerKm by rememberSaveable { mutableStateOf<Int?>(null) }
+    var registerTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val highestRecordKm = records.maxOfOrNull { it.km } ?: 0
 
     val focus = LocalFocusManager.current
@@ -71,6 +75,15 @@ fun MaintenanceScreen(
         repository.odometerKm = km
         savedKm = km
         onMessage("Guardado: ${formatKm(km)}")
+    }
+
+    fun reloadRecords() {
+        history = repository.readRecords()
+        if (repository.odometerKm != savedKm) {
+            savedKm = repository.odometerKm
+            odometerText = odometerField(savedKm)
+            odometerInvalid = false
+        }
     }
 
     fun saveOdometer() {
@@ -101,6 +114,19 @@ fun MaintenanceScreen(
             },
             dismissButton = {
                 TextButton(onClick = { lowerKm = null }) { Text("Corregir") }
+            },
+        )
+    }
+
+    registerTaskId?.let { taskId ->
+        RecordForm(
+            initialTypeIds = listOf(taskId),
+            onDismiss = { registerTaskId = null },
+            onSave = { date, km, typeIds, cost, notes ->
+                repository.addRecord(date, km, typeIds, cost, notes)
+                reloadRecords()
+                // La fila cambia de sitio al guardar: sin aviso, parecería que se perdió.
+                onMessage("Servicio registrado")
             },
         )
     }
@@ -185,7 +211,11 @@ fun MaintenanceScreen(
                             }
                         } else {
                             items(services, key = { it.task.id }) { status ->
-                                MaintenanceTaskRow(status, showStatus = savedKm > 0 || status.lastRecord != null)
+                                MaintenanceTaskRow(
+                                    status,
+                                    showStatus = savedKm > 0 || status.lastRecord != null,
+                                    onRegister = { registerTaskId = status.task.id },
+                                )
                                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                             }
                         }
@@ -197,24 +227,20 @@ fun MaintenanceScreen(
                 MaintenanceSection.HISTORIAL -> RecordsScreen(
                     repository = repository,
                     history = history,
-                    onRecordsChanged = {
-                        history = repository.readRecords()
-                        if (repository.odometerKm != savedKm) {
-                            savedKm = repository.odometerKm
-                            odometerText = odometerField(savedKm)
-                            odometerInvalid = false
-                        }
-                    },
+                    onRecordsChanged = ::reloadRecords,
                 )
             }
         }
     }
 }
 
+/** Sin un servicio de referencia no hay avance que mostrar. */
+private val unknownStates = setOf(ServiceState.SIN_REGISTRO, ServiceState.POR_CONFIRMAR)
+
 private fun odometerField(km: Int) = if (km == 0) "" else km.toString()
 
 @Composable
-private fun MaintenanceTaskRow(status: ServiceStatus, showStatus: Boolean) {
+private fun MaintenanceTaskRow(status: ServiceStatus, showStatus: Boolean, onRegister: () -> Unit) {
     val task = status.task
     val statusColor = status.state.color()
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,7 +255,7 @@ private fun MaintenanceTaskRow(status: ServiceStatus, showStatus: Boolean) {
         }
         if (showStatus) Text(status.summary, style = MaterialTheme.typography.bodyLarge)
 
-        if (status.state != ServiceState.SIN_REGISTRO) {
+        if (status.state !in unknownStates) {
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { status.usedFraction.coerceIn(0f, 1f) },
@@ -252,7 +278,7 @@ private fun MaintenanceTaskRow(status: ServiceStatus, showStatus: Boolean) {
         if (showStatus) {
             Text(
                 text = status.lastRecord?.let { "Último registro: ${formatKm(it.km)} el ${it.displayDate}" }
-                    ?: if (status.state == ServiceState.SIN_REGISTRO) "Sin servicios registrados."
+                    ?: if (status.state in unknownStates) "Sin servicios registrados."
                     else "Sin servicios registrados: cuenta desde 0 km y no incluye el tiempo transcurrido.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = quiet,
@@ -260,5 +286,11 @@ private fun MaintenanceTaskRow(status: ServiceStatus, showStatus: Boolean) {
         }
         Spacer(Modifier.height(8.dp))
         Text(task.detail, style = MaterialTheme.typography.bodySmall, color = quiet)
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onRegister,
+            // Hay un botón igual por fila: el lector de pantalla necesita saber de cuál es.
+            modifier = Modifier.semantics { contentDescription = "Registrar: ${task.title}" },
+        ) { Text("Registrar") }
     }
 }

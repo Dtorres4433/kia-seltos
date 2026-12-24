@@ -92,7 +92,7 @@ fun HomeScreen(repository: GarageRepository, onOpenCalendar: (taskId: String?) -
     }
 }
 
-private val urgentStates = setOf(ServiceState.VENCIDO, ServiceState.PROXIMO)
+private val urgentStates = setOf(ServiceState.VENCIDO, ServiceState.POR_CONFIRMAR, ServiceState.PROXIMO)
 
 @Composable
 private fun UrgentService(item: ServiceStatus, onClick: () -> Unit) {

@@ -6,6 +6,8 @@ import java.time.temporal.ChronoUnit
 /** En orden de urgencia: [servicesByUrgency] ordena por él. */
 enum class ServiceState(val label: String) {
     VENCIDO("Vencido"),
+    /** Ya pasó su kilometraje y no consta que se hiciera. */
+    POR_CONFIRMAR("Por confirmar"),
     PROXIMO("Próximo"),
     SIN_REGISTRO("Sin registro"),
     AL_DIA("Al día"),
@@ -35,9 +37,10 @@ fun serviceStatus(
     val kmFraction = usedKm.toFloat() / limitKm
 
     if (last == null && (odometerKm == 0 || remainingKm <= 0)) {
+        val state = if (odometerKm == 0) ServiceState.SIN_REGISTRO else ServiceState.POR_CONFIRMAR
         val summary = if (odometerKm == 0) "Registra tu odómetro para calcularlo."
         else "Tocaba a los ${formatKm(limitKm)}. Regístralo si ya está hecho."
-        return ServiceStatus(task, ServiceState.SIN_REGISTRO, null, kmFraction, summary)
+        return ServiceStatus(task, state, null, kmFraction, summary)
     }
 
     val lastDate = last?.let { parseDate(it.date) }

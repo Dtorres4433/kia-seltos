@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +60,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -296,8 +300,9 @@ private fun RecordRow(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun RecordForm(
+internal fun RecordForm(
     record: ServiceRecord? = null,
+    initialTypeIds: List<String> = record?.types.orEmpty(),
     onDismiss: () -> Unit,
     onSave: (date: String, km: Int, typeIds: List<String>, cost: Double, notes: String) -> Unit,
 ) {
@@ -310,15 +315,16 @@ private fun RecordForm(
     var cost by rememberSaveable { mutableStateOf(initialCost) }
     var notes by rememberSaveable { mutableStateOf(initialNotes) }
     val selectedTypeIds = rememberSaveable {
-        mutableStateListOf<String>().apply { addAll(record?.types.orEmpty()) }
+        mutableStateListOf<String>().apply { addAll(initialTypeIds) }
     }
     // Tras el primer intento de guardar, cada error desaparece en cuanto se corrige.
     var submitted by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val changed = date != initialDate || km != initialKm || cost != initialCost || notes != initialNotes ||
-        selectedTypeIds.toSet() != record?.types.orEmpty().toSet()
+        selectedTypeIds.toSet() != initialTypeIds.toSet()
     val scroll = rememberScrollState()
+    var typesTop by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     val parsedDate = parseDate(date)?.takeIf { it <= LocalDate.now() }
@@ -331,9 +337,12 @@ private fun RecordForm(
 
     fun save() {
         submitted = true
-        if (selectedTypeIds.isEmpty()) {
+        // Lleva al primer error, de arriba abajo.
+        if (parsedDate == null || parsedKm == null) {
             scope.launch { scroll.animateScrollTo(0) }
-        } else if (parsedDate == null || parsedKm == null || parsedCost == null) {
+        } else if (selectedTypeIds.isEmpty()) {
+            scope.launch { scroll.animateScrollTo(typesTop) }
+        } else if (parsedCost == null) {
             scope.launch { scroll.animateScrollTo(scroll.maxValue) }
         } else {
             onSave(date, parsedKm, selectedTypeIds.toList(), parsedCost, notes)
@@ -378,29 +387,6 @@ private fun RecordForm(
                     .verticalScroll(scroll)
                     .padding(16.dp),
             ) {
-                Text("Tipo de servicio", style = MaterialTheme.typography.titleSmall)
-                if (typesError) FieldError("Selecciona al menos un tipo de servicio.")
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    maintenanceTasks.forEach { task ->
-                        SeltosChip(
-                            selected = task.id in selectedTypeIds,
-                            onClick = {
-                                if (task.id in selectedTypeIds) {
-                                    selectedTypeIds.remove(task.id)
-                                } else {
-                                    selectedTypeIds.add(task.id)
-                                }
-                            },
-                            label = task.title,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = parsedDate?.let(::formatDate) ?: date,
                     onValueChange = {},
@@ -437,10 +423,41 @@ private fun RecordForm(
                         else Text("Si supera tu odómetro, también lo actualiza.")
                     },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        // «Siguiente» saltaría al costo, por encima de los tipos de servicio.
+                        imeAction = ImeAction.Done,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Tipo de servicio",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.onPlaced { typesTop = it.positionInParent().y.toInt() },
+                )
+                if (typesError) FieldError("Selecciona al menos un tipo de servicio.")
                 Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    maintenanceTasks.forEach { task ->
+                        SeltosChip(
+                            selected = task.id in selectedTypeIds,
+                            onClick = {
+                                if (task.id in selectedTypeIds) {
+                                    selectedTypeIds.remove(task.id)
+                                } else {
+                                    selectedTypeIds.add(task.id)
+                                }
+                            },
+                            label = task.title,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = cost,
                     onValueChange = { cost = it },
